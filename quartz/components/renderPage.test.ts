@@ -324,4 +324,30 @@ describe("pageResources", () => {
       `expected contentIndex fetch without /quartz/ prefix in serve mode, got: ${inlineJsServe.script}`,
     )
   })
+
+  for (const baseDir of ["/SophWIKI", "."]) {
+    test(`revalidates the content index on each page load (${baseDir})`, async () => {
+      const result = pageResources(baseDir as FullSlug, emptyResources)
+      const indexScript = result.js.find((js) => js.contentType === "inline" && "script" in js)
+      assert.ok(indexScript && "script" in indexScript)
+
+      const loadIndex = new Function("fetch", `${indexScript.script}; return fetchData`) as (
+        fetcher: typeof fetch,
+      ) => Promise<Record<string, { title: string }>>
+      let latestIndex: Record<string, { title: string }> = { index: { title: "Home" } }
+      const requests: string[] = []
+      const fetchIndex: typeof fetch = async (input, init) => {
+        requests.push(String(input))
+        assert.equal(init?.cache, "no-cache", "even a fresh cached index must be revalidated")
+        return Response.json(latestIndex)
+      }
+
+      assert.deepStrictEqual(await loadIndex(fetchIndex), latestIndex)
+      latestIndex = { ...latestIndex, "new-article": { title: "New article" } }
+      assert.deepStrictEqual(await loadIndex(fetchIndex), latestIndex)
+      assert.equal(requests.length, 2)
+      assert.ok(requests.every((url) => url.endsWith("/static/contentIndex.json")))
+      assert.ok(result.css.every((css) => !css.content.includes("?")))
+    })
+  }
 })

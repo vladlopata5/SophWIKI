@@ -72,7 +72,8 @@ export function pageResources(
   })
 
   const contentIndexPath = joinSegments(baseDir, "static/contentIndex.json")
-  const contentIndexScript = `const fetchData = fetch("${contentIndexPath}").then(data => data.json())`
+  // Revalidate on each page load so a cached index cannot hide newly published pages.
+  const contentIndexScript = `const fetchData = fetch("${contentIndexPath}", { cache: "no-cache" }).then(data => data.json())`
 
   const resources: StaticResources = {
     css: [
